@@ -1,0 +1,36 @@
+name: Renovate merge pass
+description: >-
+  Squash-merges an open Renovate security pull request once an approver approved its current
+  commit and every check on it is green, then starts the workflows a push would have started.
+inputs:
+  approvers:
+    description: GitHub logins whose approval counts, comma-separated
+    required: true
+  dispatch:
+    description: Workflow files to run on the default branch after a merge, comma-separated
+    default: ""
+  release:
+    description: "'patch' to tag the next vX.Y.Z on the merge commit; empty for none"
+    default: ""
+  release-dispatch:
+    description: Workflow file to run at the new tag
+    default: ""
+  ignore-checks:
+    description: Check names that do not count (this pass and the security pass)
+    default: merge,pass
+runs:
+  using: composite
+  steps:
+    - name: Test the pass before it runs
+      shell: bash
+      run: python3 -m unittest discover -s "$GITHUB_ACTION_PATH" -q
+    - name: Merge approved security pull requests
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        APPROVERS: ${{ inputs.approvers }}
+        DISPATCH: ${{ inputs.dispatch }}
+        RELEASE: ${{ inputs.release }}
+        RELEASE_DISPATCH: ${{ inputs.release-dispatch }}
+        IGNORE_CHECKS: ${{ inputs.ignore-checks }}
+      run: python3 "$GITHUB_ACTION_PATH/renovate_merge.py"

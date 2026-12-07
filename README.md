@@ -89,4 +89,53 @@ before every pass, so a broken change stops the pass instead of mislabelling:
 python3 -m unittest discover -s security-pass -v
 ```
 
+## The merge pass (`merge-pass/`)
+
+Optional. It merges a Renovate security pull request once a named approver has approved it,
+for repositories where no branch protection can require that review.
+
+For each open pull request by `renovate[bot]` labelled `security`, it merges only when:
+
+1. an approver (input `approvers`) approved the pull request's **current** commit, and no
+   approver's latest review asks for changes;
+2. at least one check ran on that commit and every check and status is green. A repository
+   without checks never merges this way.
+
+It squash-merges pinned to the approved commit. A merge made with `GITHUB_TOKEN` starts no
+workflow, so the pass starts them itself: `dispatch` names the workflow files to run on the
+default branch (the build that publishes an image, say). With `release: patch` it also tags
+the next `vX.Y.Z` on the merge commit and runs `release-dispatch` at that tag. Each step is
+written as a comment on the pull request.
+
+```yaml
+name: Renovate merge
+on:
+  pull_request_review:
+    types: [submitted]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: write
+  issues: write
+  pull-requests: write
+concurrency:
+  group: renovate-merge
+  cancel-in-progress: false
+jobs:
+  merge:
+    if: github.event_name != 'pull_request_review' || github.event.pull_request.user.login == 'renovate[bot]'
+    runs-on: ubuntu-latest   # or your own runner
+    timeout-minutes: 5
+    steps:
+      - uses: Philipp-solutions-de/renovate-config/merge-pass@<commit>
+        with:
+          approvers: your-reviewer,your-agent
+          dispatch: build.yml
+```
+
+Pin the action by commit: it holds a token that can merge. The schedule catches a pull
+request whose checks finish after the approval.
+
 This repository runs no workflows of its own.
