@@ -128,7 +128,14 @@ class GitHub:
         self.call("POST", self.repo(f"/actions/workflows/{workflow}/dispatches"), {"ref": ref})
 
     def tags(self):
-        return [tag["name"] for tag in self.call("GET", self.repo("/tags?per_page=100")) or []]
+        # Every page: GitHub does not sort tags by version, so the highest can sit on any page.
+        names, page = [], 1
+        while True:
+            batch = self.call("GET", self.repo(f"/tags?per_page=100&page={page}")) or []
+            names += [tag["name"] for tag in batch]
+            if len(batch) < 100:
+                return names
+            page += 1
 
     def tag(self, name, sha):
         self.call("POST", self.repo("/git/refs"), {"ref": f"refs/tags/{name}", "sha": sha})

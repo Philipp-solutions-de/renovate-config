@@ -74,6 +74,16 @@ class Tags(unittest.TestCase):
         self.assertIsNone(rm.next_patch(["latest", "main"]))
 
 
+class TagPages(unittest.TestCase):
+    def test_reads_every_page(self):
+        pages = {1: [{"name": f"v0.1.{i}"} for i in range(100)], 2: [{"name": "v0.2.0"}]}
+        github = rm.GitHub("token", "owner/repo")
+        github.call = lambda method, path, data=None: pages.get(int(path.rsplit("=", 1)[1]), [])
+        names = github.tags()
+        self.assertEqual(len(names), 101)
+        self.assertEqual(rm.next_patch(names), "v0.2.1")
+
+
 class FakeGitHub:
     def __init__(self, prs, reviews, runs, statuses=(), tags=()):
         self.prs, self._reviews, self._runs = prs, reviews, runs
