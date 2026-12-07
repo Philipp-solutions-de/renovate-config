@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "For a repository that wants Renovate for holes only: no version pull requests, only security fixes.",
+    "Extend it beside the default preset: `github>Philipp-solutions-de/renovate-config:security-only`."
+  ],
+  "extends": ["config:recommended", "github>Philipp-solutions-de/renovate-config"],
+  "packageRules": [
+    {
+      "description": "Every ordinary update is off. vulnerabilityAlerts switches a package back on when it has a hole.",
+      "matchPackageNames": ["*"],
+      "enabled": false
+    }
+  ]
+}

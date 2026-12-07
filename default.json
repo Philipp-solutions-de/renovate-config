@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "The security part every app repository shares: a dependency with a known hole gets a fix pull request at once, whatever the repository's own schedule says.",
+    "A repository extends this with `github>Philipp-solutions-de/renovate-config` and adds its own rules. README.md says why each setting is here."
+  ],
+  "dependencyDashboard": true,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": [
+      "at any time"
+    ],
+    "prCreation": "immediate",
+    "vulnerabilityFixStrategy": "lowest",
+    "minimumReleaseAge": null,
+    "dependencyDashboardApproval": false,
+    "addLabels": [
+      "security"
+    ]
+  }
+}

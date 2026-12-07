@@ -1,0 +1,21 @@
+name: Renovate security pass
+description: >-
+  Labels open Renovate security pull requests `kev` when their CVE is in CISA's KEV catalogue,
+  and ticks the Dependency Dashboard's run-again box so Renovate runs within the hour.
+inputs:
+  poke:
+    description: Tick the run-again box (the hourly run); false on a pull request event
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Test the pass before it runs
+      shell: bash
+      run: python3 -m unittest discover -s "$GITHUB_ACTION_PATH" -q
+    - name: Label KEV holes and poke Renovate
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: >-
+        python3 "$GITHUB_ACTION_PATH/renovate_security.py"
+        ${{ inputs.poke != 'true' && '--no-poke' || '' }}
