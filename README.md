@@ -117,9 +117,11 @@ on:
   workflow_dispatch:
 permissions:
   actions: write
+  checks: read
   contents: write
   issues: write
   pull-requests: write
+  statuses: read
 concurrency:
   group: renovate-merge
   cancel-in-progress: false
@@ -135,7 +137,9 @@ jobs:
           dispatch: build.yml
 ```
 
-Pin the action by commit: it holds a token that can merge. The schedule catches a pull
+Pin the action by commit: it holds a token that can merge. A `permissions` block grants only
+what it names, so `checks: read` and `statuses: read` must be there, or reading the checks
+fails with 403. The schedule catches a pull
 request whose checks finish after the approval.
 
 This repository runs no workflows of its own.
