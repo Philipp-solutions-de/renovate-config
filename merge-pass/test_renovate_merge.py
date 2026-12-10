@@ -1,6 +1,8 @@
 """Tests for renovate_merge.py. The action runs them before every pass:
 python3 -m unittest discover -s merge-pass"""
 
+import contextlib
+import io
 import unittest
 
 import renovate_merge as rm
@@ -151,7 +153,11 @@ class Pass(unittest.TestCase):
 
     def test_no_checks_do_not_merge(self):
         gh = FakeGitHub([pr(1)], {1: [review("agent-bot", "APPROVED")]}, [])
-        self.assertEqual(rm.run(gh, APPROVERS, set(), [], "", ""), [])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rm.run(gh, APPROVERS, set(), [], "", ""), [])
+        self.assertIn("no check ran", out.getvalue())
+        self.assertIn("rebase box", out.getvalue())
 
     def test_dry_run_changes_nothing(self):
         gh = FakeGitHub([pr(1)], {1: [review("agent-bot", "APPROVED")]}, [run_("build")])

@@ -153,8 +153,13 @@ def run(github, approvers, ignore, dispatch, release, release_dispatch, dry_run=
             print(f"#{number}: waits for an approval of {head[:7]} by {', '.join(approvers)}")
             continue
         state = checks_state(github.check_runs(head), github.statuses(head), ignore)
+        if state == "none":
+            print(f"::warning::#{number}: approved, but no check ran on {head[:7]}; not merging. "
+                  "A branch older than the repository's CI workflow gets no CI run: tick the "
+                  "rebase box in the pull request, then approve the new commit.")
+            continue
         if state != "green":
-            level = "::warning::" if state in ("red", "none") else ""
+            level = "::warning::" if state == "red" else ""
             print(f"{level}#{number}: approved, checks {state}; not merging")
             continue
         if dry_run:

@@ -99,7 +99,9 @@ For each open pull request by `renovate[bot]` labelled `security`, it merges onl
 1. an approver (input `approvers`) approved the pull request's **current** commit, and no
    approver's latest review asks for changes;
 2. at least one check ran on that commit and every check and status is green. A repository
-   without checks never merges this way.
+   without checks never merges this way. A Renovate branch opened before the repository had a
+   CI workflow gets no CI run, not even when the pull request is reopened; the pass says so,
+   and the fix is the rebase box in the pull request, then an approval of the new commit.
 
 It squash-merges pinned to the approved commit. A merge made with `GITHUB_TOKEN` starts no
 workflow, so the pass starts them itself: `dispatch` names the workflow files to run on the
