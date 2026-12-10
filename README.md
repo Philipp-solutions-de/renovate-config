@@ -96,8 +96,12 @@ for repositories where no branch protection can require that review.
 
 For each open pull request by `renovate[bot]` labelled `security`, it merges only when:
 
-1. an approver (input `approvers`) approved the pull request's **current** commit, and no
-   approver's latest review asks for changes;
+1. an approver (input `approvers`) approved the pull request's **current** commit after it
+   became the head, and no approver's latest review asks for changes. When a branch is
+   force-pushed, a Renovate rebase included, GitHub moves an earlier review's `commit_id` to
+   the new head. So the pass also requires the approval to be newer than the last force-push
+   and the head's committer date. Private repositories on the free plan cannot set "dismiss
+   stale approvals", which leaves this check as the only guard;
 2. at least one check ran on that commit and every check and status is green. A repository
    without checks never merges this way. A Renovate branch opened before the repository had a
    CI workflow gets no CI run, not even when the pull request is reopened; the pass says so,

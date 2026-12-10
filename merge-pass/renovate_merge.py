@@ -3,8 +3,11 @@
 
 The gate, for each open pull request by renovate[bot] labelled `security`:
 
-1. An approver (APPROVERS, GitHub logins) approved the pull request's current head commit,
-   and no approver's latest review asks for changes.
+1. An approver (APPROVERS, GitHub logins) approved the pull request's current head commit
+   after that commit became the head, and no approver's latest review asks for changes.
+   GitHub rewrites a review's commit_id to the new head when the branch is force-pushed
+   (a Renovate rebase does that), so commit_id alone does not prove what was judged: the
+   approval must also be newer than the last force-push and the head's committer date.
 2. At least one check ran on that commit, and every check and status finished green
    (success, neutral or skipped). A check still running means: try again next time.
    A repository without any check never merges this way.
@@ -22,6 +25,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime
 import urllib.error
 import urllib.request
 
@@ -35,8 +39,14 @@ def split(value):
     return [item.strip() for item in (value or "").split(",") if item.strip()]
 
 
-def approved(reviews, head_sha, approvers):
-    """True when an approver approved head_sha and no approver's latest review blocks."""
+def when(stamp):
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def approved(reviews, head_sha, approvers, head_since=None):
+    """True when an approver approved head_sha after head_since and no approver's latest
+    review blocks. head_since is when head_sha became the head (ISO 8601); an approval
+    submitted at or before it was given on an earlier commit, whatever its commit_id says."""
     latest = {}
     for review in reviews:  # GitHub returns them oldest first
         login = review["user"]["login"]
@@ -44,7 +54,12 @@ def approved(reviews, head_sha, approvers):
             latest[login] = review
     if any(r["state"] == "CHANGES_REQUESTED" for r in latest.values()):
         return False
-    return any(r["state"] == "APPROVED" and r["commit_id"] == head_sha for r in latest.values())
+    return any(
+        r["state"] == "APPROVED"
+        and r["commit_id"] == head_sha
+        and (head_since is None or when(r["submitted_at"]) > when(head_since))
+        for r in latest.values()
+    )
 
 
 def checks_state(check_runs, statuses, ignore):
@@ -105,6 +120,17 @@ class GitHub:
     def reviews(self, number):
         return self.call("GET", self.repo(f"/pulls/{number}/reviews?per_page=100")) or []
 
+    def head_since(self, number, sha):
+        """When sha became the head: the later of the last force-push and its committer date."""
+        stamps = [self.call("GET", self.repo(f"/commits/{sha}"))["commit"]["committer"]["date"]]
+        page = 1
+        while True:
+            batch = self.call("GET", self.repo(f"/issues/{number}/timeline?per_page=100&page={page}")) or []
+            stamps += [e["created_at"] for e in batch if e.get("event") == "head_ref_force_pushed"]
+            if len(batch) < 100:
+                return max(stamps, key=when)
+            page += 1
+
     def check_runs(self, sha):
         return (self.call("GET", self.repo(f"/commits/{sha}/check-runs?per_page=100")) or {}).get(
             "check_runs", []
@@ -149,7 +175,7 @@ def run(github, approvers, ignore, dispatch, release, release_dispatch, dry_run=
     merged = []
     for pr in github.security_prs():
         number, head = pr["number"], pr["head"]["sha"]
-        if not approved(github.reviews(number), head, approvers):
+        if not approved(github.reviews(number), head, approvers, github.head_since(number, head)):
             print(f"#{number}: waits for an approval of {head[:7]} by {', '.join(approvers)}")
             continue
         state = checks_state(github.check_runs(head), github.statuses(head), ignore)

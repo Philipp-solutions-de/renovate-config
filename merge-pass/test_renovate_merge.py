@@ -12,8 +12,13 @@ OLD = "b" * 40
 APPROVERS = ["agent-bot", "maintainer"]
 
 
-def review(login, state, sha=HEAD):
-    return {"user": {"login": login}, "state": state, "commit_id": sha}
+BEFORE = "2026-12-07T18:50:49Z"  # an approval given before the head moved
+PUSHED = "2026-12-10T11:45:42Z"  # the force-push that made HEAD the head
+AFTER = "2026-12-10T12:00:00Z"
+
+
+def review(login, state, sha=HEAD, at=AFTER):
+    return {"user": {"login": login}, "state": state, "commit_id": sha, "submitted_at": at}
 
 
 def run_(name, status="completed", conclusion="success"):
@@ -26,6 +31,13 @@ class Approval(unittest.TestCase):
 
     def test_approval_of_an_older_commit_does_not_count(self):
         self.assertFalse(rm.approved([review("agent-bot", "APPROVED", OLD)], HEAD, APPROVERS))
+
+    def test_approval_older_than_the_head_does_not_count(self):
+        # GitHub moved this review's commit_id onto the rebased head; its time gives it away.
+        self.assertFalse(rm.approved([review("agent-bot", "APPROVED", at=BEFORE)], HEAD, APPROVERS, PUSHED))
+
+    def test_approval_newer_than_the_head_counts(self):
+        self.assertTrue(rm.approved([review("agent-bot", "APPROVED")], HEAD, APPROVERS, PUSHED))
 
     def test_stranger_does_not_count(self):
         self.assertFalse(rm.approved([review("someone", "APPROVED")], HEAD, APPROVERS))
@@ -86,9 +98,31 @@ class TagPages(unittest.TestCase):
         self.assertEqual(rm.next_patch(names), "v0.2.1")
 
 
+class HeadSince(unittest.TestCase):
+    def github(self, committed, events):
+        github = rm.GitHub("token", "org/repo")
+
+        def call(method, path, data=None):
+            if "/timeline" in path:
+                return events if path.endswith("page=1") else []
+            return {"commit": {"committer": {"date": committed}}}
+
+        github.call = call
+        return github
+
+    def test_force_push_after_the_commit(self):
+        # A rebase keeps the commit's date close to the push, but the push is what counts.
+        events = [{"event": "reviewed"}, {"event": "head_ref_force_pushed", "created_at": PUSHED}]
+        self.assertEqual(self.github("2026-12-10T11:45:39Z", events).head_since(1, HEAD), PUSHED)
+
+    def test_plain_push_uses_the_commit_date(self):
+        events = [{"event": "head_ref_force_pushed", "created_at": BEFORE}]
+        self.assertEqual(self.github(AFTER, events).head_since(1, HEAD), AFTER)
+
+
 class FakeGitHub:
-    def __init__(self, prs, reviews, runs, statuses=(), tags=()):
-        self.prs, self._reviews, self._runs = prs, reviews, runs
+    def __init__(self, prs, reviews, runs, statuses=(), tags=(), since=PUSHED):
+        self.prs, self._reviews, self._runs, self._since = prs, reviews, runs, since
         self._statuses, self._tags = list(statuses), list(tags)
         self.merged, self.dispatched, self.tagged, self.comments = [], [], [], []
 
@@ -97,6 +131,9 @@ class FakeGitHub:
 
     def reviews(self, number):
         return self._reviews.get(number, [])
+
+    def head_since(self, number, sha):
+        return self._since
 
     def check_runs(self, sha):
         return self._runs
@@ -158,6 +195,15 @@ class Pass(unittest.TestCase):
             self.assertEqual(rm.run(gh, APPROVERS, set(), [], "", ""), [])
         self.assertIn("no check ran", out.getvalue())
         self.assertIn("rebase box", out.getvalue())
+
+    def test_rebased_head_waits_for_a_new_approval(self):
+        # chiemexp-backend #7: approved on Monday, rebased by Renovate on Thursday.
+        gh = FakeGitHub([pr(1)], {1: [review("agent-bot", "APPROVED", at=BEFORE)]}, [run_("build")])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rm.run(gh, APPROVERS, set(), [], "", "", dry_run=True), [])
+        self.assertIn(f"#1: waits for an approval of {HEAD[:7]}", out.getvalue())
+        self.assertEqual(gh.merged, [])
 
     def test_dry_run_changes_nothing(self):
         gh = FakeGitHub([pr(1)], {1: [review("agent-bot", "APPROVED")]}, [run_("build")])
